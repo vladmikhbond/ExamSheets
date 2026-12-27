@@ -21,7 +21,7 @@ namespace ExamSheets
                     _sheet = new Sheet(openDocDialog.FileName, dateBox.Text, examRadio.Checked);
                     _sheet.LoadMarks(dataBox.Text.Trim());
 
-                    messageBox.Text = _sheet.WriteData();
+                    messageBox.Text = _sheet.WriteMarks();
                     System.Diagnostics.Process.Start(_sheet.OutputPath);
                 }
                 catch (Exception ex)
@@ -34,13 +34,12 @@ namespace ExamSheets
         private void contentsToolStripMenuItem_Click(object sender, EventArgs e)
         {
             messageBox.Text =
-@"Перед першою частиною таблиці повинно знаходитися 9 абзацних знаків ¶.
-Між першою и другою частинами таблиці повинен бути 1 абзацний знак.
+@"
 
 1.Заповніть поле дати і оберіть вид контролю.
 2.Заповніть поле оцінок (Прізвище\tОцінка\n).
-3.Відкрийте документ (.doc або .docx) з відомостю (меню File/Open).
-4.Видаліть червоний рядок з початку створеного документа.
+3.Відкрийте відомість (.doc або .docx) через меню File/Open.
+4.Видаліть червоний рядок, якщо він є, з початку створеного документа.
 ";
         }
     }

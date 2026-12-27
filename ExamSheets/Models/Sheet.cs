@@ -14,7 +14,9 @@ namespace ExamSheets.Models
         const string M2 = "незадов", M3 = " задов", M4 = " добре", M5 = " відм";
 
         readonly Document _document;
-        List<TableRow> _tableRows;
+
+        List<Table> _tables; // три велики таблиці з документу
+        List<TableRow> _tableRows;  // рядки двох перших таблиц
         Dictionary<string, string> _marks;
         readonly string _path;
         readonly string _date;
@@ -26,7 +28,7 @@ namespace ExamSheets.Models
         public Sheet(string path, string date, bool isExam)
         {
             _document = new Document(path);
-            ExtractRows();
+            ExtractTables();
             _path = path;
             _date = date;
             _isExam = isExam;
@@ -38,50 +40,58 @@ namespace ExamSheets.Models
             if (File.Exists(path))
             {
                 ss = File.ReadAllLines(path);
-            } else {
+            }
+            else
+            {
                 ss = path.Split('\n').Select(s => s.Trim()).ToArray();
             }
-            _marks = ss.Select(s => Helper(s))                 
-                .ToDictionary(t => t.Item1, t => t.Item2 );
 
-         // "Шаламов Сергій Артемович\t ... \t79" => ("Шаламов", "79")
-         (string, string) Helper(string s)
-         {
-            string[] ar = s.Split('\t', ' ');   
-            string surname = ar[0].Trim();
-            string mark = ar[ar.Length - 1].Trim();
-            if (mark == "0")
-               mark = "1";
-            return (surname, mark);
-         }
+            _marks = ss.Select(s => Helper(s))
+                .ToDictionary(t => t.Item1, t => t.Item2);
 
-      }
-
-      void ExtractRows()
-        {
-            Table table1 = _document.Sections[0].Paragraphs[8].NextSibling as Table;
-            Table table2 = _document.Sections[0].Paragraphs[9].NextSibling as Table;
-
-            _tableRows = new List<TableRow>();
-            for (int i = 3; i < table1.Rows.Count; i++) _tableRows.Add(table1.Rows[i]);
-            for (int i = 1; i < table2.Rows.Count; i++) _tableRows.Add(table2.Rows[i]);
+            // "Шаламов Сергій Артемович\t ... \t79" => ("Шаламов", "79")
+            (string, string) Helper(string s)
+            {
+                string[] ar = s.Split('\t', ' ');
+                string surname = ar[0].Trim();
+                string mark = ar[ar.Length - 1].Trim();
+                if (mark == "0")
+                    mark = "1";
+                return (surname, mark);
+            }
         }
+
+      // _tables[0], _tables[1] - таблиці оцінок
+      // _tables[2] - таблиця резюме
+      void ExtractTables()
+        {
+            // [0], [1], [2]
+            _tables = _document
+                .GetChildNodes(DocumentObjectType.Table, true)
+                .Cast<Table>()
+                .Where(table => table.Rows.Count > 5)
+                .ToList();
+
+            _tableRows = _tables[0].Rows.Cast<TableRow>()
+                .Concat( _tables[1].Rows.Cast<TableRow>())
+                .ToList();
+      }
 
         string GetFullName(int r)
         {
             string[] items = _tableRows[r].Cells[1].Paragraphs[0].Items
-              .Cast<TextRange>()
-              .Select(t => t.Text)
-              .ToArray();
+                .Cast<TextRange>()
+                .Select(t => t.Text)
+                .ToArray();
             return string.Join("", items);
         }
 
         (string, string, string) Get3marks(string surname)
         {
-            int[] ns    =   { 1,   35,  60,  66,  75,  90, 96, 100 };
-            string[] A =    { "F","FX", "E", "D", "C", "B", "A", "A"};
-            string[] vidm = { M2,  M2,  M3,  M3,  M4,  M5,  M5,  M5 };
-            string[] zarah ={ NZ,  NZ,  Z,   Z,   Z,   Z,   Z,   Z  };
+            int[] ns = { 1, 35, 60, 66, 75, 90, 96, 100 };
+            string[] a = { "F", "FX", "E", "D", "C", "B", "A", "A" };
+            string[] vidm = { M2, M2, M3, M3, M4, M5, M5, M5 };
+            string[] zarah = { NZ, NZ, Z, Z, Z, Z, Z, Z };
 
             if (_marks.ContainsKey(surname))
             {
@@ -90,17 +100,25 @@ namespace ExamSheets.Models
                 if (i >= 0)
                 {
                     var s = _isExam ? vidm[i] : zarah[i];
-                    return (s, " " + _marks[surname], " " + A[i]);
+                    return (s, " " + _marks[surname], " " + a[i]);
                 }
             }
+
             return ("", "", "");
         }
 
-        Paragraph ParInCell(int r, int c) =>
-                _tableRows[r].Cells[c].Paragraphs[0];
+        Paragraph ParInCell(int ir, int ic) =>
+            _tableRows[ir].Cells[ic].Paragraphs[0];
 
-        public string WriteData()
+        string GetText(Table t, int ir, int ic) =>
+            t.Rows[ir].Cells[ic].Paragraphs[0].Text;
+
+        void SetText(Table t, int ir, int ic, string s) =>
+            t.Rows[ir].Cells[ic].Paragraphs[0].Text = s;
+
+      public string WriteMarks()
         {
+        
             string message = "";
             var marks = new List<string>();
             for (int i = 0; i < _tableRows.Count; i++)
@@ -115,28 +133,25 @@ namespace ExamSheets.Models
                     ParInCell(i, 5).Text = a;
                     ParInCell(i, 6).Text = " " + _date;
                     marks.Add(vidm);
-                } 
-                else
-                {
-                    message += $"No mark for: {fullName} \r\n";
                 }
             }
-            WriteSummary(marks);          
-            _document.SaveToFile(OutputPath, FileFormat.Doc);           
+
+            WriteSummary(marks);
+            _document.SaveToFile(OutputPath, FileFormat.Doc);
             return message;
         }
 
-        void WriteSummary(List<string>marks)
+        void WriteSummary(List<string> marks)
         {
-            Table t = _document.Sections[0].Paragraphs[10].NextSibling as Table;
+            Table t = _tables[2];
             //Не з'явилося 	 1
-            //Відмінно	     2
-            //Добре	         3
-            //Задовільно	 4
-            //Незадовільно	 5
-            // 	             6
-            //Зараховано	 7
-            //Незараховано	 8
+            //Відмінно	       2
+            //Добре	          3
+            //Задовільно	    4
+            //Незадовільно	    5
+            // 	             
+            //Зараховано	    7
+            //Незараховано	    8
             if (_isExam)
             {
                 int m2 = marks.Count(x => x == M2);
@@ -148,7 +163,7 @@ namespace ExamSheets.Models
                 t.Rows[3].Cells[4].FirstParagraph.Text = m4.ToString();
                 t.Rows[4].Cells[4].FirstParagraph.Text = m3.ToString();
                 t.Rows[5].Cells[3].FirstParagraph.Text = m2.ToString();
-            } 
+            }
             else
             {
                 int z = marks.Count(x => x == Z);
